@@ -13,6 +13,11 @@ if (!defined('ABSPATH')) {
     exit(1);
 }
 
+if (!class_exists('WC_IntaSend_Gateway')) {
+    echo "FAIL  WC_IntaSend_Gateway is not loaded: is the intasend-payment plugin active?\n";
+    exit(1);
+}
+
 // ---------------------------------------------------------------- harness
 
 $GLOBALS['t_pass'] = 0;

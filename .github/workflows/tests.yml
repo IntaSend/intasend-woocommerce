@@ -1,0 +1,32 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: PHP syntax check
+        run: find . -name '*.php' -not -path './docker/*' -print0 | xargs -0 -n1 php -l
+
+      - name: Start WordPress + WooCommerce
+        working-directory: docker
+        run: |
+          docker compose up -d
+          docker compose run --rm -T wpcli
+
+      - name: Run tests
+        run: docker/tests/run.sh
+
+      - name: Logs on failure
+        if: failure()
+        working-directory: docker
+        run: docker compose logs wordpress | tail -100

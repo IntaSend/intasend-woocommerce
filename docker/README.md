@@ -1,0 +1,48 @@
+# Local test environment
+
+WordPress (PHP 8.3) + latest WooCommerce + this plugin (mounted read-only from the repo root, so code edits apply immediately).
+
+## Start
+
+```sh
+cd docker
+cp .env.example .env        # fill in SITE_URL, sandbox keys and webhook challenge
+docker compose up -d
+docker compose run --rm wpcli   # installs WP + WooCommerce, configures the gateway (safe to re-run)
+```
+
+Re-run `docker compose run --rm wpcli` after changing `.env` to push new keys or challenge into the gateway settings.
+
+Run any WP-CLI command:
+
+```sh
+docker compose run --rm --entrypoint wp wpcli <command>
+```
+
+## Webhooks need a public URL
+
+IntaSend must reach `SITE_URL/wc-api/intasend_webhook/`.
+
+- **Codespaces:** set `SITE_URL=https://<codespace>-8080.app.github.dev` and make port 8080 public
+  (`gh codespace ports visibility 8080:public -c $CODESPACE_NAME`, or Ports tab → Port Visibility → Public).
+- **Elsewhere:** use a tunnel (e.g. `cloudflared tunnel --url http://localhost:8080`) and set `SITE_URL` to it.
+
+In the sandbox dashboard (https://sandbox.intasend.com), add a webhook for **Collection events** with that URL, and the same challenge as `INTASEND_WEBHOOK_CHALLENGE`.
+
+## Test scenarios
+
+1. **Normal flow:** buy the test product, pay in the sandbox, return to the store → order goes to *Processing*.
+2. **Closed browser:** pay, then close the tab before the redirect → the webhook alone moves the order to *Processing*.
+3. **Failed / cancelled payment:** → order goes to *Failed* and the customer can retry from the order's pay link.
+4. **Forged webhook:** `./send-test-webhook.sh <order_id> FAKEINV COMPLETE <challenge>` → returns 503, order unchanged (status API does not confirm it).
+5. **Wrong challenge:** `./send-test-webhook.sh <order_id> <invoice> COMPLETE wrong` → 401.
+6. **Replay:** replay a real event from the dashboard (or the script with a real invoice id) → 200, order is not completed twice.
+
+Logs: WooCommerce → Status → Logs → `intasend-*`, or
+`docker compose exec wordpress sh -c 'tail -f wp-content/uploads/wc-logs/intasend-*.log'`.
+
+## Reset
+
+```sh
+docker compose down -v
+```

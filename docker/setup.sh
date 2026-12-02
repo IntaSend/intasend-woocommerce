@@ -21,8 +21,27 @@ wp option update siteurl "$SITE_URL"
 wp rewrite structure '/%postname%/' --hard
 
 wp plugin is-installed woocommerce || wp plugin install woocommerce
-wp plugin activate woocommerce
-wp plugin activate intasend-payment
+# Activate both in one command. On a fresh install, WooCommerce's first-run setup can end
+# the next few WP-CLI commands early with no output and exit code 0, so a plugin activated
+# in a separate command can silently stay inactive.
+wp plugin activate woocommerce intasend-payment || true
+
+# Verify from command output (a command cut short prints nothing), retrying if needed.
+is_active() { wp plugin list --status=active --field=name 2>/dev/null | grep -qx "$1"; }
+n=0
+until is_active woocommerce && is_active intasend-payment; do
+  n=$((n+1))
+  if [ $n -gt 5 ]; then
+    echo "ERROR: WooCommerce and intasend-payment could not both be activated."
+    echo "Check that the repo is mounted at wp-content/plugins/intasend-payment and readable by uid 33:"
+    ls -ld /var/www/html/wp-content/plugins/intasend-payment
+    wp plugin list
+    exit 1
+  fi
+  sleep 2
+  wp plugin activate woocommerce intasend-payment || true
+done
+echo "Active plugins: $(wp plugin list --status=active --field=name | tr '\n' ' ')"
 
 # Store basics: Kenya / KES, no onboarding wizard.
 wp option update woocommerce_default_country "KE"

@@ -3,7 +3,7 @@ Contributors: felixcheruiyot
 Donate link: https://intasend.com
 Tags: Payments,Checkout,Visa,Mastercard,M-Pesa,Payment Gateway
 Requires at least: 6.4
-Tested up to: 7.0
+Tested up to: 7.1
 Requires PHP: 7.4
 Requires Plugins: woocommerce
 Stable tag: 2.0.0
@@ -53,16 +53,52 @@ Feel free to contact us through https://support.intasend.com for both transactio
 == Changelog ==
 
 = 2.0.0 =
-* Webhook support (collection_event): orders are confirmed even when the customer closes the browser.
-* Webhook challenge validation and server-side status verification with invoice_id + API keys before any order change.
-* Amount, currency and order reference are checked before marking an order paid. Mismatches are put on hold.
-* Status checks authenticate with the secret key. Test mode uses sandbox.intasend.com and live mode uses api.intasend.com.
-* Compatible with WooCommerce Cart & Checkout blocks and High-Performance Order Storage (HPOS).
-* Orders stay "Pending payment" until confirmed instead of "On hold".
-* Fixed stock being reduced twice, the checkout description growing on each render, and use of deprecated WooCommerce APIs.
-* Failed or cancelled payment attempts reported by webhook are noted without failing the order, so customers can retry on the same checkout. A failed payment on return marks the order failed so the customer can pay again.
+* Webhooks are reliable: the existing webhook URL (/wc-api/intasend_webhook/) now accepts IntaSend's collection_event payload, checks the webhook challenge, and confirms every event with the IntaSend payment status API (invoice_id + API keys) before changing the order. Orders are confirmed even if the customer closes the browser.
+* Amount, currency and order reference are checked before marking an order paid. Mismatches are put on hold for review.
+* New secret key settings, used server-side for status checks. Without a secret key the publishable key is used, as before.
+* All payments use the IntaSend hosted checkout and redirect back to your store. The Popup option is removed; stores that used it switch to redirect automatically.
+* All API calls go to api.intasend.com, which routes to sandbox or live based on your API key.
+* Trust badge toggle and API key format checks are kept from 1.0.20. Key checks now also cover the secret key fields.
+* Rebuilt Cart & Checkout blocks integration; HPOS compatible.
+* Orders stay "Pending payment" until confirmed. Each payment is confirmed once, even when the webhook and the customer's return arrive together.
+* A failed attempt reported by webhook is noted without failing the order, so the customer can retry on the same payment page.
 * The return URL uses a single query parameter (/?intasend_return=<order key>), as IntaSend requires. Old return links still work.
+* Fixed direct access to order properties (PHP notices), stock being reduced twice, and the checkout description growing on each render.
 * Optional debug logging (WooCommerce > Status > Logs, source "intasend").
+
+= 1.0.20 =
+* Redirect and Popup option
+
+= 1.0.19 =
+* DOM error fix
+
+= 1.0.18 =
+* Multiple buttons fix
+
+= 1.0.16 =
+* On site checkout
+
+= 1.0.14 =
+* WooCommerce remote logging and HPOS support
+
+= 1.0.11 =
+* Dynamic properties support
+
+= 1.0.7 =
+* PHP 8.2 support
+
+= 1.0.6 =
+* WooCommerce blocks support
+
+= 1.0.5 =
+* Offline payment support
+
+= 1.0.4 =
+* Improved messaging
+
+= 1.0.3 =
+* API keys validation
+* Remove special characters from checkout fields
 
 = 1.0.0 =
 * Initial setup
@@ -73,7 +109,7 @@ Feel free to contact us through https://support.intasend.com for both transactio
 == Upgrade Notice ==
 
 = 2.0.0 =
-Adds webhooks and block checkout support. After updating, add your secret key and configure the webhook URL and challenge in the IntaSend dashboard.
+More reliable payment confirmation through webhooks. Your settings are kept. After updating, add your secret key and set a webhook challenge (in both the IntaSend dashboard and the plugin settings).
 
 = 1.0.1 =
 This version fixes a security related bug.

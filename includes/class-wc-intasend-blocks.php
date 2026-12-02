@@ -54,8 +54,8 @@ final class WC_IntaSend_Blocks extends AbstractPaymentMethodType
         return array(
             'title'       => $gateway ? $gateway->title : $this->get_setting('title'),
             'description' => wpautop(wp_kses_post($gateway ? $gateway->get_checkout_description() : $this->get_setting('description'))),
-            'icon'        => INTASEND_WC_URL . 'assets/images/IntaSend-icon.png',
-            'banner'      => INTASEND_WC_URL . 'assets/images/guranteedCheckoutWithMpesaLight.png',
+            'icon'        => INTASEND_WC_URL . 'assets/images/intasend-icon-20x27.png',
+            'banner'      => $gateway ? $gateway->get_badge_url() : INTASEND_WC_URL . 'assets/images/badgeWithCardnMpesa.png',
             'supports'    => $gateway ? array_filter($gateway->supports, array($gateway, 'supports')) : array('products'),
         );
     }

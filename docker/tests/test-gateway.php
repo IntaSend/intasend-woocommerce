@@ -356,6 +356,82 @@ t_gateway()->payment_fields();
 $html = ob_get_clean();
 t_assert(2 === substr_count($html, 'TEST MODE ENABLED'), 'test-mode notice is not duplicated across renders');
 
+t_section('ported from 1.0.20: popup (inline) payment option');
+t_reset();
+$order = t_order();
+$g = t_gateway(array('payment_type' => 'inline'));
+$res = $g->process_payment($order->get_id());
+t_assert(($res['result'] ?? '') === 'success' && ($res['redirect'] ?? '') === wc_get_order($order->get_id())->get_checkout_payment_url(true), 'popup mode sends customer to the order-pay page');
+t_assert(empty($GLOBALS['t_http']), 'popup mode does not create a hosted checkout');
+ob_start();
+$g->receipt_page($order->get_id());
+$html = ob_get_clean();
+t_assert(1 === substr_count($html, 'intaSendPayButton'), 'order-pay page renders one IntaSend pay button');
+t_assert(false !== strpos($html, 'data-api_ref="' . $order->get_id() . '"') && false !== strpos($html, 'data-amount="10.00"') && false !== strpos($html, 'data-currency="KES"'), 'button carries api_ref, amount and currency');
+t_assert(false !== strpos($html, 'data-redirect_url="' . esc_attr($g->get_return_url_for_intasend($order)) . '"'), 'button carries the single-parameter return url');
+t_assert(wp_script_is('intasend-inline', 'enqueued') && wp_script_is('intasend-wc-popup', 'enqueued'), 'inline SDK and popup script are enqueued');
+$inline = implode('', (array) wp_scripts()->get_data('intasend-inline', 'before'));
+t_assert(false !== strpos($inline, '"publicAPIKey":"ISPubKey_test_unit"') && false !== strpos($inline, '"live":false'), 'SDK configured with publishable key and sandbox mode');
+t_assert(false === strpos($html . $inline, 'ISSecretKey'), 'secret key never reaches the page');
+$paid = t_order();
+$paid->payment_complete('X');
+ob_start();
+$g->receipt_page($paid->get_id());
+t_assert('' === ob_get_clean(), 'no pay button for an already paid order');
+$GLOBALS['t_mock'] = function () {
+    return array('code' => 201, 'body' => array('id' => 'c', 'url' => 'https://sandbox.intasend.com/checkout/c/express/'));
+};
+$res = t_gateway(array('payment_type' => 'redirect'))->process_payment(t_order()->get_id());
+t_assert(false !== strpos($res['redirect'] ?? '', 'sandbox.intasend.com/checkout/'), 'redirect mode still uses the hosted checkout');
+
+t_section('ported from 1.0.20: settings carried over from existing installs');
+$saved = get_option('woocommerce_intasend_settings', array());
+update_option('woocommerce_intasend_settings', array_merge($saved, array('payment_type' => 'inline', 'trust_badge' => 'no')));
+$g = new WC_IntaSend_Gateway();
+t_assert('inline' === $g->payment_type && false === $g->trust_badge, '1.0.20 payment_type and trust_badge values are read');
+update_option('woocommerce_intasend_settings', array_merge($saved, array('payment_type' => '')));
+$g = new WC_IntaSend_Gateway();
+t_assert('redirect' === $g->payment_type, 'empty payment_type ("Select" in 1.0.20) falls back to redirect');
+update_option('woocommerce_intasend_settings', $saved);
+
+t_section('ported from 1.0.20: trust badge');
+t_assert(false !== strpos(t_gateway(array('trust_badge' => true))->get_badge_url(), 'badgeWithCardnMpesa.png'), 'on: M-Pesa + card badge');
+t_assert(false !== strpos(t_gateway(array('trust_badge' => false))->get_badge_url(), 'badgeWithCardOnly.png'), 'off: card-only badge');
+foreach (array('badgeWithCardnMpesa.png', 'badgeWithCardOnly.png', 'intasend-icon-20x27.png') as $img) {
+    t_assert(file_exists(INTASEND_WC_PATH . 'assets/images/' . $img), "image $img is shipped");
+}
+
+t_section('ported from 1.0.20: API key validation');
+include_once WC()->plugin_path() . '/includes/admin/class-wc-admin-settings.php';
+$g = t_gateway();
+$cases = array(
+    array('validate_test_public_key_field', 'ISPubKey_test_abc', 'ISPubKey_test_abc', 'valid test publishable key is kept'),
+    array('validate_test_public_key_field', 'ISSecretKey_test_abc', '', 'secret key in publishable field is rejected'),
+    array('validate_test_public_key_field', 'garbage', '', 'malformed test key is rejected'),
+    array('validate_live_public_key_field', 'ISPubKey_test_abc', '', 'test key in live field is rejected'),
+    array('validate_live_public_key_field', ' ISPubKey_live_abc ', 'ISPubKey_live_abc', 'valid live key is kept (trimmed)'),
+    array('validate_test_secret_key_field', 'ISPubKey_test_abc', '', 'publishable key in secret field is rejected'),
+    array('validate_live_secret_key_field', 'ISSecretKey_live_abc', 'ISSecretKey_live_abc', 'valid live secret key is kept'),
+    array('validate_test_public_key_field', '', '', 'empty key is allowed'),
+);
+foreach ($cases as $c) {
+    t_assert($c[2] === $g->{$c[0]}('k', $c[1]), $c[3]);
+}
+
+t_section('ported from 1.0.20: special characters removed from customer fields');
+$o = t_order();
+$o->set_billing_first_name('Jane<script>');
+$o->set_billing_last_name("O'Brien-Smith");
+$o->set_billing_phone('+254 (712) 345-678');
+$o->set_billing_address_1('12 Main St., Apt #4');
+$o->set_customer_note('Leave at door, thanks!');
+$o->save();
+$f = t_gateway()->get_customer_fields($o);
+t_assert('Janescript' === $f['first_name'] && 'OBrienSmith' === $f['last_name'], 'names stripped to letters/digits/spaces');
+t_assert('+254 712 345678' === $f['phone_number'], 'phone keeps + digits and spaces');
+t_assert('12 Main St Apt 4' === $f['address'], 'address stripped');
+t_assert('Leave at door, thanks' === $f['comment'], 'note keeps commas and hyphens');
+
 // ---------------------------------------------------------------- result
 
 t_section('notices');

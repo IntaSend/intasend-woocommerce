@@ -41,6 +41,15 @@ In the sandbox dashboard (https://sandbox.intasend.com), add a webhook for **Col
 Logs: WooCommerce → Status → Logs → `intasend-*`, or
 `docker compose exec wordpress sh -c 'tail -f wp-content/uploads/wc-logs/intasend-*.log'`.
 
+## Automated tests
+
+```sh
+docker/tests/run.sh
+```
+
+- `tests/test-gateway.php`: in-process tests with the IntaSend API mocked, so no keys or network are needed. Covers checkout creation, status verification for every state, amount/currency/api_ref mismatches, duplicate webhooks, retries, API errors, live/sandbox URLs and the blocks integration. Fails on any WooCommerce "called incorrectly" or deprecation notice (e.g. direct order property access, issue #9).
+- HTTP checks of the webhook and return endpoints, and a scan of `debug.log` for notices from plugin code.
+
 ## Reset
 
 ```sh

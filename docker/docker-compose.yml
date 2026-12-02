@@ -61,6 +61,7 @@ services:
       - ..:/var/www/html/wp-content/plugins/intasend-payment:ro
       - ./setup.sh:/setup.sh:ro
       - ./php-cli.ini:/usr/local/etc/php/conf.d/zz-memory.ini:ro
+      - ./tests:/tests:ro
 
 volumes:
   db_data:

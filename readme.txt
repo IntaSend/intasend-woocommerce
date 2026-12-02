@@ -25,8 +25,14 @@ IntaSend enables businesses to get paid with mobile and card payments (Visa and 
 1. Add the plugin "IntaSend Payment for WooCommerce" to your site.
 2. Create account at [IntaSend Payment Gateway](https://intasend.com) to get generate API keys.
 3. Add your publishable and secret API keys under WooCommerce > Settings > Payments > IntaSend.
-4. In the IntaSend dashboard, add a webhook for Collection events using the Webhook URL shown on the plugin settings page, and copy the same challenge into the plugin's "Webhook Challenge" field.
+4. In the IntaSend dashboard, go to Webhooks and add a webhook for Collection events:
+   * URL: `https://yourdomain.com/wc-api/intasend_webhook/` (replace yourdomain.com with your store's domain). If your WordPress permalinks are set to "Plain", use `https://yourdomain.com/?wc-api=intasend_webhook` instead. The exact URL for your site is shown on the plugin settings page.
+   * Challenge: any secret string you choose. Enter the same value in the plugin's "Webhook Challenge" field.
 5. Publish and start accepting card and mobile payments.
+
+= What is my webhook URL? =
+
+`https://yourdomain.com/wc-api/intasend_webhook/`, where yourdomain.com is your store's domain. If WordPress permalinks are set to "Plain", it is `https://yourdomain.com/?wc-api=intasend_webhook`. The plugin settings page (WooCommerce > Settings > Payments > IntaSend) shows the exact URL for your site. The URL must be publicly reachable over HTTPS.
 
 = Why do I need webhooks? =
 

@@ -18,8 +18,8 @@ defined('ABSPATH') || exit;
 
 class WC_IntaSend_Gateway extends WC_Payment_Gateway
 {
-    const LIVE_API_BASE_URL    = 'https://api.intasend.com/api/v1';
-    const SANDBOX_API_BASE_URL = 'https://sandbox.intasend.com/api/v1';
+    // One API host for sandbox and live: IntaSend routes by the key (ISPubKey_test_* / ISPubKey_live_*).
+    const API_BASE_URL = 'https://api.intasend.com/api/v1';
 
     const RETURN_PARAM = 'intasend_return';
 
@@ -45,9 +45,6 @@ class WC_IntaSend_Gateway extends WC_Payment_Gateway
     /** @var bool Show the M-Pesa + card badge (true) or the card-only badge (false). */
     public $trust_badge;
 
-    /** @var string 'redirect' (IntaSend hosted page) or 'inline' (popup on the order-pay page). */
-    public $payment_type;
-
     /** @var WC_Logger_Interface|null */
     protected static $logger = null;
 
@@ -72,7 +69,6 @@ class WC_IntaSend_Gateway extends WC_Payment_Gateway
         $this->webhook_challenge = trim((string) $this->get_option('webhook_challenge'));
         $this->debug             = 'yes' === $this->get_option('debug');
         $this->trust_badge       = 'no' !== $this->get_option('trust_badge', 'yes');
-        $this->payment_type      = 'inline' === $this->get_option('payment_type') ? 'inline' : 'redirect';
 
         add_action('woocommerce_update_options_payment_gateways_' . $this->id, array($this, 'process_admin_options'));
 
@@ -80,8 +76,6 @@ class WC_IntaSend_Gateway extends WC_Payment_Gateway
         add_action('woocommerce_api_intasend', array($this, 'complete_callback'));
         // Server-to-server webhook from IntaSend.
         add_action('woocommerce_api_intasend_webhook', array($this, 'handle_webhook'));
-        // Popup (inline) payment on the order-pay page.
-        add_action('woocommerce_receipt_' . $this->id, array($this, 'receipt_page'));
     }
 
     /**
@@ -152,16 +146,6 @@ class WC_IntaSend_Gateway extends WC_Payment_Gateway
                 'type'        => 'password',
                 'description' => __('Used server-side only, to confirm payment status with IntaSend.', 'intasend-payment'),
                 'desc_tip'    => true,
-            ),
-            'payment_type' => array(
-                'title'       => __('Payment Option', 'intasend-payment'),
-                'type'        => 'select',
-                'description' => __('Popup shows the IntaSend payment window on your site. Redirect sends the customer to the IntaSend payment page.', 'intasend-payment'),
-                'default'     => 'redirect',
-                'options'     => array(
-                    'redirect' => __('Redirect', 'intasend-payment'),
-                    'inline'   => __('Popup', 'intasend-payment'),
-                ),
             ),
             'webhooks' => array(
                 'title'       => __('Webhooks', 'intasend-payment'),
@@ -293,15 +277,6 @@ class WC_IntaSend_Gateway extends WC_Payment_Gateway
             return array('result' => 'failure');
         }
 
-        if ('inline' === $this->payment_type) {
-            // Popup mode: the IntaSend window opens on the order-pay page (receipt_page).
-            $order->add_order_note(__('Customer sent to the IntaSend payment popup.', 'intasend-payment'));
-            return array(
-                'result'   => 'success',
-                'redirect' => $order->get_checkout_payment_url(true),
-            );
-        }
-
         $args = array_merge($this->get_customer_fields($order), array(
             'public_key'   => $this->public_key,
             'api_ref'      => (string) $order->get_id(),
@@ -379,60 +354,6 @@ class WC_IntaSend_Gateway extends WC_Payment_Gateway
             'address'      => $clean($order->get_billing_address_1()),
             'comment'      => $clean($order->get_customer_note(), '/[^-,A-Za-z0-9 ]/'),
         );
-    }
-
-    /**
-     * Popup (inline) mode: order-pay page that opens the IntaSend payment window.
-     *
-     * On COMPLETE the browser goes to the normal return URL with the tracking id, where the
-     * payment is verified against the status API. If the customer closes the page instead,
-     * the webhook confirms the order.
-     */
-    public function receipt_page($order_id)
-    {
-        $order = wc_get_order($order_id);
-        if (!$order || $order->is_paid()) {
-            return;
-        }
-
-        $fields = $this->get_customer_fields($order);
-        $return = $this->get_return_url_for_intasend($order);
-
-        $data = array(
-            'first_name'   => $fields['first_name'],
-            'last_name'    => $fields['last_name'],
-            'email'        => $fields['email'],
-            'phone_number' => $fields['phone_number'],
-            'country'      => $fields['country'],
-            'city'         => $fields['city'],
-            'zipcode'      => $fields['zipcode'],
-            'state'        => $fields['state'],
-            'address'      => $fields['address'],
-            'api_ref'      => (string) $order->get_id(),
-            'amount'       => wc_format_decimal($order->get_total(), 2),
-            'currency'     => $order->get_currency(),
-            'channel'      => 'WOOCOMMERCE',
-            'host'         => home_url(),
-            'redirect_url' => $return,
-        );
-
-        echo '<div class="intasend-pay"><p>' . esc_html__('Complete your payment in the IntaSend window. If it did not open, click the button below.', 'intasend-payment') . '</p>';
-        echo '<button type="button" class="button alt intaSendPayButton"';
-        foreach ($data as $key => $value) {
-            echo ' data-' . esc_attr($key) . '="' . esc_attr($value) . '"';
-        }
-        echo '>' . esc_html__('Pay Now', 'intasend-payment') . '</button>';
-        echo '<p class="intasend-pay-status" role="status" aria-live="polite"></p></div>';
-
-        wp_enqueue_script('intasend-inline', INTASEND_WC_URL . 'assets/js/intasend-inline-min.js', array(), INTASEND_WC_VERSION, true);
-        wp_add_inline_script('intasend-inline', 'window.intasendWC = ' . wp_json_encode(array(
-            'publicAPIKey' => $this->public_key,
-            'live'         => !$this->testmode,
-            'returnUrl'    => $return,
-            'failed'       => __('The payment was not completed. You can try again.', 'intasend-payment'),
-            'processing'   => __('Payment in progress…', 'intasend-payment'),
-        )) . ';', 'before');
-        wp_enqueue_script('intasend-wc-popup', INTASEND_WC_URL . 'assets/js/popup.js', array('intasend-inline'), INTASEND_WC_VERSION, true);
     }
 
     /**
@@ -742,8 +663,7 @@ class WC_IntaSend_Gateway extends WC_Payment_Gateway
 
     protected function api_url($path)
     {
-        $default = $this->testmode ? self::SANDBOX_API_BASE_URL : self::LIVE_API_BASE_URL;
-        $base    = apply_filters('intasend_wc_api_base_url', $default, $this->testmode);
+        $base = apply_filters('intasend_wc_api_base_url', self::API_BASE_URL, $this->testmode);
         return untrailingslashit($base) . $path;
     }
 

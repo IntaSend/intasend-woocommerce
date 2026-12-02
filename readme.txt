@@ -56,7 +56,9 @@ Feel free to contact us through https://support.intasend.com for both transactio
 * Webhooks are reliable: the existing webhook URL (/wc-api/intasend_webhook/) now accepts IntaSend's collection_event payload, checks the webhook challenge, and confirms every event with the IntaSend payment status API (invoice_id + API keys) before changing the order. Orders are confirmed even if the customer closes the browser.
 * Amount, currency and order reference are checked before marking an order paid. Mismatches are put on hold for review.
 * New secret key settings, used server-side for status checks. Without a secret key the publishable key is used, as before.
-* Popup and Redirect payment options, trust badge toggle and API key format checks are kept from 1.0.20. Key checks now also cover the secret key fields.
+* All payments use the IntaSend hosted checkout and redirect back to your store. The Popup option is removed; stores that used it switch to redirect automatically.
+* All API calls go to api.intasend.com, which routes to sandbox or live based on your API key.
+* Trust badge toggle and API key format checks are kept from 1.0.20. Key checks now also cover the secret key fields.
 * Rebuilt Cart & Checkout blocks integration; HPOS compatible.
 * Orders stay "Pending payment" until confirmed. Each payment is confirmed once, even when the webhook and the customer's return arrive together.
 * A failed attempt reported by webhook is noted without failing the order, so the customer can retry on the same payment page.
